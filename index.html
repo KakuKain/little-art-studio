@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>小小遊樂園</title>
+  <body
+    style="
+      background: #fff7ea;
+      color: #5b4636;
+      font: 20px sans-serif;
+      text-align: center;
+      padding: 15vh 1rem;
+    "
+  >
+    <h1>小小遊樂園</h1>
+    <p role="status">正在更新遊樂園，請保持連線。</p>
+    <button hidden onclick="location.reload()">再試一次</button>
+    <script>
+      async function upgrade() {
+        if (location.pathname.split("/")[1] !== "little-art-studio")
+          throw Error("Wrong scope");
+        const registration = await navigator.serviceWorker.register("./sw.js", {
+          updateViaCache: "none",
+        });
+        if (
+          registration.active &&
+          !registration.installing &&
+          !registration.waiting
+        )
+          await registration.update();
+        const next = registration.installing || registration.waiting;
+        if (next)
+          await new Promise((resolve, reject) => {
+            const check = () => {
+              if (next.state === "activated") resolve();
+              if (next.state === "redundant")
+                reject(Error("Update unavailable"));
+            };
+            next.addEventListener("statechange", check);
+            check();
+          });
+        else if (!registration.active) throw Error("Not ready");
+        // Only the bridge can confirm that it has installed a complete release.
+        await new Promise((resolve, reject) => {
+          const channel = new MessageChannel();
+          const timeout = setTimeout(() => reject(Error("No bridge")), 5000);
+          channel.port1.onmessage = ({ data }) => {
+            clearTimeout(timeout);
+            channel.port1.close();
+            if (data === "release-ready") resolve();
+            else reject(Error("Wrong worker"));
+          };
+          navigator.serviceWorker.controller?.postMessage("check-release", [
+            channel.port2,
+          ]);
+        });
+        location.reload();
+      }
+      upgrade().catch(() => {
+        document.querySelector("p").textContent =
+          "更新未完成，請連網後再試。請保留原本的 App 和網站資料。";
+        document.querySelector("button").hidden = false;
+      });
+    </script>
+  </body>
+</html>
